@@ -111,6 +111,47 @@ and saved there. Re-run the script to push new code or a changed `.env`.
 Whenever `STUDIO_PASSWORD` is set, every API and video URL requires sign-in.
 Leave it empty for local use.
 
+## Previs with Blender (experimental)
+
+`previs/` stages a multi-shot sequence in 3D before any image is paid for, then
+uses that staging to guide the final frames. It is a command-line workflow and
+is not wired into the web UI yet.
+
+```bash
+pip install bpy
+```
+
+```bash
+python previs/stage.py previs/lighthouse.json out/previs
+```
+
+```bash
+python previs/animatic.py previs/lighthouse.json out/previs out/animatic.mp4
+```
+
+```bash
+python -m previs.finish previs/lighthouse.json out/previs out/final
+```
+
+1. **Staging** (`stage.py`): builds the set from simple shapes described in a
+   JSON shot list (sea, cliff, tower, house, rock, figure), places a sun and
+   sky, and animates one camera per shot (position, look-at target, lens).
+2. **Previs**: renders every frame with Cycles on the CPU, about 3 seconds per
+   640x360 frame on 4 cores. `--still` renders one frame per shot for a quick
+   framing check.
+3. **Animatic** (`animatic.py`): cuts the shots together with a slate bar
+   showing shot name, lens, frame count and running time.
+4. **Finish** (`finish.py`): sends each shot's previs key frame to FLUX.2-pro as
+   a reference image, with a layout description computed from the 3D scene
+   (where each object sits in frame, where the horizon is), then animates the
+   result and cuts the shots in the animatic's order and timing. One image is
+   billed per shot.
+
+What testing showed: FLUX.2-pro given only the previs image keeps the subject
+but reframes the shot; adding the computed layout text makes it follow the
+staging closely, though not pixel for pixel. FLUX.1-Kontext-pro keeps shapes
+pixel-exact but leaves them looking like the blockout.
+
 ## How it works
 
 ```

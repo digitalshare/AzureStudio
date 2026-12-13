@@ -1,0 +1,21 @@
+{
+  "title": "Lighthouse at dusk",
+  "fps": 12,
+  "resolution": [640, 360],
+  "light": {"sun_elevation": 6, "sun_azimuth": 250, "sun_strength": 3.0, "sky": [0.16, 0.22, 0.42], "horizon": [0.95, 0.45, 0.2]},
+  "set": [
+    {"type": "sea", "size": 600, "color": [0.05, 0.12, 0.2]},
+    {"type": "cliff", "at": [0, 0, 0], "size": [46, 34, 16], "color": [0.22, 0.2, 0.17], "seed": 3, "label": "flat-topped rocky sea cliff"},
+    {"type": "tower", "at": [4, 2, 16], "radius": 2.2, "height": 15, "color": [0.9, 0.88, 0.82], "lamp": [1.0, 0.62, 0.2], "label": "slim white lighthouse with a glowing amber lantern"},
+    {"type": "house", "at": [-5, 4, 16], "size": [7, 4.5, 3.2], "color": [0.8, 0.78, 0.72], "roof": [0.35, 0.12, 0.1], "label": "small white cottage with a red roof"},
+    {"type": "rock", "at": [26, -22, 0], "size": 5, "color": [0.15, 0.14, 0.13], "seed": 1, "label": "dark wet boulder in the water"},
+    {"type": "rock", "at": [34, -12, 0], "size": 3, "color": [0.15, 0.14, 0.13], "seed": 2, "label": "dark wet boulder in the water"},
+    {"type": "rock", "at": [16, -30, 0], "size": 3.5, "color": [0.15, 0.14, 0.13], "seed": 5, "label": "dark wet boulder in the water"},
+    {"type": "figure", "at": [-1, -4, 16], "height": 1.8, "color": [0.7, 0.15, 0.1], "label": "person in a red coat"}
+  ],
+  "shots": [
+    {"id": "01", "name": "Wide establishing, crane up", "seconds": 4, "lens": 24, "from": [72, -62, 6], "to": [64, -55, 24], "look_from": [0, 0, 14], "look_to": [2, 1, 20], "prompt": "Wide aerial establishing shot of a white lighthouse on a rocky sea cliff at dusk, keeper's cottage beside it, waves crashing on dark rocks below, warm glowing lantern, orange horizon under a deep blue sky", "motion": "zoom-in"},
+    {"id": "02", "name": "Push in on the lantern", "seconds": 3, "lens": 35, "from": [38, -42, 24], "to": [24, -26, 28], "look_from": [4, 2, 28], "look_to": [4, 2, 30], "prompt": "Medium shot of a white lighthouse tower at dusk, glowing amber lantern room at the top, red-roofed cottage beside it on the clifftop, soft orange sky", "motion": "zoom-in"},
+    {"id": "03", "name": "Low angle from the rocks, track right", "seconds": 4, "lens": 28, "from": [20, -44, 2.5], "to": [34, -38, 3], "look_from": [6, 0, 20], "look_to": [4, 2, 24], "prompt": "Low angle from wet black rocks at the waterline looking up at a towering sea cliff with a white lighthouse on top at dusk, sea spray, glowing lantern, dramatic sky", "motion": "pan-right"}
+  ]
+}
