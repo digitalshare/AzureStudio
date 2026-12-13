@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AzureStudio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><span class="mark" aria-hidden="true"></span>AzureStudio</h1>
+  <p id="usage" class="muted"></p>
+</header>
+
+<main>
+  <form id="composer" autocomplete="off">
+    <div id="notice" class="notice" hidden></div>
+
+    <label for="prompt">Describe your clip</label>
+    <textarea id="prompt" rows="5" maxlength="2000" required minlength="3"
+      placeholder="A lighthouse on a cliff at dusk, waves crashing below, slow aerial push-in, 35mm film look"></textarea>
+
+    <fieldset>
+      <legend>Mode</legend>
+      <div id="providers" class="cards"></div>
+    </fieldset>
+
+    <div class="row">
+      <fieldset>
+        <legend>Shape</legend>
+        <div class="segmented" id="aspect">
+          <label><input type="radio" name="aspect" value="16:9" checked><span>16:9</span></label>
+          <label><input type="radio" name="aspect" value="9:16"><span>9:16</span></label>
+          <label><input type="radio" name="aspect" value="1:1"><span>1:1</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Length</legend>
+        <div class="segmented">
+          <label><input type="radio" name="seconds" value="4" checked><span>4s</span></label>
+          <label><input type="radio" name="seconds" value="8"><span>8s</span></label>
+          <label><input type="radio" name="seconds" value="12"><span>12s</span></label>
+        </div>
+      </fieldset>
+    </div>
+
+    <fieldset id="motion-field">
+      <legend>Camera motion</legend>
+      <div class="segmented">
+        <label><input type="radio" name="motion" value="zoom-in" checked><span>Zoom in</span></label>
+        <label><input type="radio" name="motion" value="zoom-out"><span>Zoom out</span></label>
+        <label><input type="radio" name="motion" value="pan-right"><span>Pan right</span></label>
+        <label><input type="radio" name="motion" value="pan-left"><span>Pan left</span></label>
+      </div>
+    </fieldset>
+
+    <button id="generate" type="submit">Generate clip</button>
+    <p id="form-error" class="error" role="alert" hidden></p>
+  </form>
+
+  <section aria-label="Your clips">
+    <div id="empty" class="empty" hidden>
+      <p>No clips yet.</p>
+      <p class="muted">Describe a shot on the left and press Generate.</p>
+    </div>
+    <div id="gallery" class="gallery"></div>
+  </section>
+</main>
+
+<template id="clip-template">
+  <article class="clip">
+    <div class="stage"></div>
+    <div class="info">
+      <p class="prompt"></p>
+      <p class="meta muted"></p>
+      <div class="actions">
+        <a class="download" hidden>Download</a>
+        <button type="button" class="reuse">Reuse prompt</button>
+        <button type="button" class="delete">Delete</button>
+      </div>
+    </div>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

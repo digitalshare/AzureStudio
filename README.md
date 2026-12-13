@@ -1,0 +1,116 @@
+# AzureStudio
+
+A small web studio that turns a text prompt into a short video clip using models
+in your own Azure subscription.
+
+Two generation modes, picked per clip:
+
+| Mode | What it does | Azure model | Cost |
+|---|---|---|---|
+| **Animated image** | Generates one image, then adds camera motion (zoom / pan) locally with ffmpeg | `gpt-image-1`, `gpt-image-1-mini` or `dall-e-3` | Low: one image per clip |
+| **Sora video** | True text-to-video | `sora-2` or `sora` | High: billed per second of video |
+
+A third **Demo** mode makes placeholder clips with no Azure calls, so you can try
+the app before anything is set up.
+
+## 1. Run it
+
+Needs Python 3.10+.
+
+```bash
+python -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+```bash
+uvicorn app.main:app --port 8000
+```
+
+Open http://127.0.0.1:8000. Without a `.env` file it starts in demo mode.
+
+## 2. Connect your Azure subscription
+
+Install the [Azure CLI](https://aka.ms/azure-cli), then:
+
+```bash
+az login
+```
+
+```bash
+./infra/setup.sh
+```
+
+The script creates a resource group (`azurestudio-rg`) with one Azure AI Foundry
+resource, tries to deploy an image model and a video model, and writes the
+endpoint, key and deployment names to `.env`. Restart the studio afterwards.
+Modes whose model could not be deployed stay greyed out in the UI.
+
+On Windows, run the script from WSL, Git Bash, or Azure Cloud Shell (then copy
+the generated `.env` next to this README).
+
+To set it up by hand instead, copy `.env.example` to `.env` and fill it in.
+
+### If a model will not deploy
+
+Free-trial subscriptions are restricted, and this is the most likely place to
+get stuck:
+
+- **Quota is 0 / "InsufficientQuota".** Trial subscriptions often get no quota
+  for image and video models. Upgrading to pay-as-you-go keeps your remaining
+  trial credit and usually unlocks quota (Portal > Subscriptions > Upgrade).
+- **Model not offered in the region.** Try another region:
+  `LOCATION=swedencentral RESOURCE_NAME=azurestudio-se ./infra/setup.sh`
+- **Access not approved.** Some models (`gpt-image-1`, Sora) require a one-time
+  access request; the deployment error message links to the form.
+
+### Watching your credit
+
+- `DAILY_CLIP_LIMIT` in `.env` (default 20) caps how many clips are sent to
+  Azure per day. Demo clips do not count.
+- Start with 4-second clips; Sora is billed per second.
+- Check spend in the Azure Portal under Cost Management.
+- Delete everything when finished: `az group delete --name azurestudio-rg`
+
+## How it works
+
+```
+app/
+  main.py            FastAPI routes: /api/config, /api/clips, /media/<id>.mp4
+  studio.py          clip store (data/clips.json) and background rendering
+  providers/
+    image.py         Azure image generation -> animate.py
+    sora.py          Azure Sora: submit job, poll, download
+    demo.py          local placeholder
+    animate.py       ffmpeg pan/zoom
+  static/            the browser UI (plain HTML/CSS/JS)
+infra/setup.sh       creates the Azure resources
+```
+
+Finished clips are saved in `data/videos/`. The API key stays on the server and
+is never sent to the browser. The server has no login, so keep it bound to
+`127.0.0.1` (the default) rather than exposing it to a network.
+
+`sora.py` supports both Azure Sora API shapes and picks by deployment name:
+`/openai/v1/videos` for Sora 2, and the preview
+`/openai/v1/video/generations/jobs` for the original Sora. Set
+`AZURE_SORA_API_STYLE` to `videos` or `jobs` to force one.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+pytest
+```
+
+The tests run the full pipeline in demo mode and exercise the Azure providers
+against a fake Azure endpoint; they make no real Azure calls.
