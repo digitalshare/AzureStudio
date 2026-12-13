@@ -9,10 +9,22 @@
 <body>
 <header>
   <h1><span class="mark" aria-hidden="true"></span>AzureStudio</h1>
-  <p id="usage" class="muted"></p>
+  <div class="header-right">
+    <p id="usage" class="muted"></p>
+    <button type="button" id="signout" hidden>Sign out</button>
+  </div>
 </header>
 
-<main>
+<form id="login" class="login" hidden>
+  <h2>Sign in</h2>
+  <label for="password">Studio password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button type="submit">Sign in</button>
+  <p id="login-error" class="error" role="alert" hidden></p>
+</form>
+
+
+<main hidden>
   <form id="composer" autocomplete="off">
     <div id="notice" class="notice" hidden></div>
 

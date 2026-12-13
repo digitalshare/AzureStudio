@@ -1,13 +1,16 @@
 """AzureStudio web server."""
 from __future__ import annotations
 
+import hashlib
+import hmac
+import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -16,6 +19,14 @@ from .providers import ClipRequest, Provider, build_providers
 from .studio import Studio, StudioError
 
 STATIC = Path(__file__).parent / "static"
+COOKIE = "studio_session"
+SESSION_SECONDS = 30 * 24 * 3600
+OPEN_PATHS = {"/api/login", "/api/logout", "/api/session"}
+MAX_FAILED_LOGINS_PER_MINUTE = 5
+
+
+class Login(BaseModel):
+    password: str = Field(max_length=200)
 
 
 class NewClip(BaseModel):
@@ -32,7 +43,8 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.studio = Studio(settings.data_dir, providers, settings.daily_clip_limit)
+        app.state.studio = Studio(
+            settings.data_dir, providers, settings.daily_clip_limit, settings.max_concurrent)
         yield
         await app.state.studio.close()
 
@@ -40,6 +52,42 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
 
     def studio() -> Studio:
         return app.state.studio
+
+    # -- sign-in (only when STUDIO_PASSWORD is set) --------------------------
+    session_token = hmac.new(settings.password.encode(), b"azurestudio-session-v1", hashlib.sha256).hexdigest()
+    failed_logins: list[float] = []
+
+    def signed_in(request: Request) -> bool:
+        return not settings.password or hmac.compare_digest(request.cookies.get(COOKIE, ""), session_token)
+
+    @app.middleware("http")
+    async def require_sign_in(request: Request, call_next):
+        path = request.url.path
+        if path.startswith(("/api/", "/media/")) and path not in OPEN_PATHS and not signed_in(request):
+            return JSONResponse({"detail": "Sign in required."}, status_code=401)
+        return await call_next(request)
+
+    @app.get("/api/session")
+    def session(request: Request):
+        return {"password_required": bool(settings.password), "signed_in": signed_in(request)}
+
+    @app.post("/api/login", status_code=204)
+    def login(body: Login, request: Request, response: Response):
+        now = time.time()
+        failed_logins[:] = [t for t in failed_logins if now - t < 60]
+        if len(failed_logins) >= MAX_FAILED_LOGINS_PER_MINUTE:
+            raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
+        if not settings.password or not hmac.compare_digest(body.password.encode(), settings.password.encode()):
+            failed_logins.append(now)
+            raise HTTPException(401, "Wrong password.")
+        response.set_cookie(
+            COOKIE, session_token, max_age=SESSION_SECONDS, httponly=True, samesite="strict",
+            secure=request.url.scheme == "https",
+        )
+
+    @app.post("/api/logout", status_code=204)
+    def logout(response: Response):
+        response.delete_cookie(COOKIE)
 
     @app.get("/api/config")
     def config():
@@ -51,6 +99,7 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
                 for p in providers.values()
             ],
             "azure_configured": settings.has_azure,
+            "password_required": bool(settings.password),
             "daily_limit": settings.daily_clip_limit,
             "used_today": s.azure_clips_today(),
         }

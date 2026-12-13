@@ -13,7 +13,6 @@ from pathlib import Path
 from .providers import ClipRequest, Provider, ProviderError
 
 log = logging.getLogger("azurestudio")
-MAX_CONCURRENT = 2
 
 
 class StudioError(Exception):
@@ -37,7 +36,8 @@ class Clip:
 
 
 class Studio:
-    def __init__(self, data_dir: Path, providers: dict[str, Provider], daily_limit: int = 0):
+    def __init__(self, data_dir: Path, providers: dict[str, Provider], daily_limit: int = 0,
+                 max_concurrent: int = 2):
         self.providers = providers
         self.daily_limit = daily_limit
         self.video_dir = data_dir / "videos"
@@ -45,7 +45,7 @@ class Studio:
         self.index = data_dir / "clips.json"
         self.clips: dict[str, Clip] = {}
         self.tasks: dict[str, asyncio.Task] = {}
-        self.slots = asyncio.Semaphore(MAX_CONCURRENT)
+        self.slots = asyncio.Semaphore(max_concurrent)
         self._load()
 
     # -- persistence -------------------------------------------------------

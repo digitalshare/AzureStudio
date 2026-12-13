@@ -183,3 +183,35 @@ async def test_flux_uses_black_forest_labs_route(tmp_path):
     assert is_mp4(out.read_bytes())
     assert seen["url"] == "https://res.example/providers/blackforestlabs/v1/flux-2-pro?api-version=preview"
     assert (seen["body"]["width"], seen["body"]["height"], seen["body"]["model"]) == (1536, 864, "FLUX.2-pro")
+
+
+def test_password_protects_api_and_media(tmp_path):
+    s = settings(tmp_path, endpoint="", api_key="", password="open sesame")
+    with TestClient(create_app(s)) as client:
+        assert client.get("/").status_code == 200  # the sign-in page itself is public
+        assert client.get("/api/session").json() == {"password_required": True, "signed_in": False}
+        assert client.get("/api/clips").status_code == 401
+        assert client.get("/api/config").status_code == 401
+        assert client.post("/api/clips", json={"prompt": "a lighthouse", "provider": "demo"}).status_code == 401
+        assert client.get("/media/anything.mp4").status_code == 401
+
+        assert client.post("/api/login", json={"password": "wrong"}).status_code == 401
+        assert client.get("/api/clips").status_code == 401
+        assert client.post("/api/login", json={"password": "open sesame"}).status_code == 204
+        assert client.get("/api/session").json()["signed_in"] is True
+        clip_id = client.post("/api/clips", json={"prompt": "a lighthouse", "provider": "demo"}).json()["id"]
+        assert wait_for(client, clip_id)["status"] == "done"
+        assert client.get(f"/media/{clip_id}.mp4").status_code == 200
+
+        client.cookies.set("studio_session", "forged")
+        assert client.get("/api/clips").status_code == 401
+        client.cookies.clear()
+        assert client.get(f"/media/{clip_id}.mp4").status_code == 401
+
+
+def test_login_attempts_are_throttled(tmp_path):
+    s = settings(tmp_path, endpoint="", api_key="", password="open sesame")
+    with TestClient(create_app(s)) as client:
+        for _ in range(5):
+            assert client.post("/api/login", json={"password": "guess"}).status_code == 401
+        assert client.post("/api/login", json={"password": "open sesame"}).status_code == 429

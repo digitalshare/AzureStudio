@@ -7,6 +7,10 @@ let pollTimer = null;
 
 async function api(path, options) {
   const res = await fetch(path, options);
+  if (res.status === 401 && path !== "/api/login") {
+    showLogin();
+    throw new Error("Sign in required.");
+  }
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
@@ -18,6 +22,47 @@ async function api(path, options) {
   }
   return res.status === 204 ? null : res.json();
 }
+
+function showLogin() {
+  clearTimeout(pollTimer);
+  document.querySelector("main").hidden = true;
+  $("signout").hidden = true;
+  $("usage").textContent = "";
+  $("login").hidden = false;
+  $("password").focus();
+}
+
+async function start() {
+  const session = await api("/api/session");
+  if (!session.signed_in) return showLogin();
+  $("login").hidden = true;
+  $("signout").hidden = !session.password_required;
+  document.querySelector("main").hidden = false;
+  await loadConfig();
+  await refresh();
+}
+
+$("login").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const error = $("login-error");
+  error.hidden = true;
+  try {
+    await api("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: $("password").value }),
+    });
+    $("password").value = "";
+    await start();
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
+  }
+});
+$("signout").addEventListener("click", async () => {
+  await api("/api/logout", { method: "POST" });
+  showLogin();
+});
 
 function selected(name) {
   return form.querySelector(`input[name=${name}]:checked`)?.value;
@@ -190,4 +235,4 @@ $("prompt").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.requestSubmit();
 });
 
-loadConfig().then(refresh);
+start();

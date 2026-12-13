@@ -86,6 +86,29 @@ get stuck:
 - Check spend in the Azure Portal under Cost Management.
 - Delete everything when finished: `az group delete --name azurestudio-rg`
 
+## Put it online (optional)
+
+```bash
+./infra/deploy-vm.sh
+```
+
+This creates a small VM (`Standard_B2ats_v2` in North Central US by default),
+installs the studio behind Caddy with an automatic HTTPS certificate, and sets a
+sign-in password. If `.env` has no `STUDIO_PASSWORD`, a random one is generated
+and saved there. Re-run the script to push new code or a changed `.env`.
+
+- Only ports 80 and 443 are open; there is no SSH port. The script installs
+  through Azure's run-command channel.
+- `Standard_B1s` is the usual free-tier size, but free-trial subscriptions are
+  often blocked from it in the main regions. Override with `VM_SIZE` and
+  `VM_LOCATION` if yours allows it.
+- Check the free-services page in the Azure Portal to confirm which VM hours,
+  disk and public IP your account covers; anything else draws on your credit.
+- Stop paying for it: `az vm deallocate -g azurestudio-rg -n azurestudio-vm`
+
+Whenever `STUDIO_PASSWORD` is set, every API and video URL requires sign-in.
+Leave it empty for local use.
+
 ## How it works
 
 ```
@@ -98,12 +121,13 @@ app/
     demo.py          local placeholder
     animate.py       ffmpeg pan/zoom
   static/            the browser UI (plain HTML/CSS/JS)
-infra/setup.sh       creates the Azure resources
+infra/setup.sh       creates the Azure AI resource and model deployment
+infra/deploy-vm.sh   hosts the studio on a VM with HTTPS and a password
 ```
 
 Finished clips are saved in `data/videos/`. The API key stays on the server and
-is never sent to the browser. The server has no login, so keep it bound to
-`127.0.0.1` (the default) rather than exposing it to a network.
+is never sent to the browser. Without `STUDIO_PASSWORD` the server has no
+login, so keep it bound to `127.0.0.1` (the default).
 
 `sora.py` supports both Azure Sora API shapes and picks by deployment name:
 `/openai/v1/videos` for Sora 2, and the preview

@@ -21,6 +21,8 @@ class Settings:
     sora_api_style: str
     daily_clip_limit: int
     data_dir: Path
+    password: str = ""
+    max_concurrent: int = 2
 
     @property
     def has_azure(self) -> bool:
@@ -39,4 +41,6 @@ def load_settings() -> Settings:
         sora_api_style=env("AZURE_SORA_API_STYLE", "auto").strip().lower(),
         daily_clip_limit=int(env("DAILY_CLIP_LIMIT", "20") or 0),
         data_dir=Path(env("DATA_DIR", "data")),
+        password=env("STUDIO_PASSWORD", ""),
+        max_concurrent=max(1, int(env("MAX_CONCURRENT_CLIPS", "2") or 2)),
     )
