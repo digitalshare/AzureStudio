@@ -7,8 +7,8 @@ Two generation modes, picked per clip:
 
 | Mode | What it does | Azure model | Cost |
 |---|---|---|---|
-| **Animated image** | Generates one image, then adds camera motion (zoom / pan) locally with ffmpeg | `gpt-image-1`, `gpt-image-1-mini` or `dall-e-3` | Low: one image per clip |
-| **Sora video** | True text-to-video | `sora-2` or `sora` | High: billed per second of video |
+| **Animated image** | Generates one image, then adds camera motion (zoom / pan) locally with ffmpeg | `FLUX.2-pro` (tested), other FLUX models, or a `gpt-image` model | Low: one image per clip, about 4 US cents with FLUX.2-pro |
+| **Sora video** | True text-to-video | `sora-2` or `sora` (see note below) | High: billed per second of video |
 
 A third **Demo** mode makes placeholder clips with no Azure calls, so you can try
 the app before anything is set up.
@@ -57,6 +57,14 @@ the generated `.env` next to this README).
 
 To set it up by hand instead, copy `.env.example` to `.env` and fill it in.
 
+### What a free trial can deploy (checked December 2026, East US 2)
+
+- `FLUX.2-pro` deploys and works; the setup script picks it first.
+- The `gpt-image` models have a quota of 0 on a free trial.
+- No video model was deployable: `sora-2` is retired on Azure and nothing has
+  replaced it in the regions checked. The Sora mode stays in the code, untested
+  against a live endpoint, for when a video model is available to you.
+
 ### If a model will not deploy
 
 Free-trial subscriptions are restricted, and this is the most likely place to
@@ -67,7 +75,7 @@ get stuck:
   trial credit and usually unlocks quota (Portal > Subscriptions > Upgrade).
 - **Model not offered in the region.** Try another region:
   `LOCATION=swedencentral RESOURCE_NAME=azurestudio-se ./infra/setup.sh`
-- **Access not approved.** Some models (`gpt-image-1`, Sora) require a one-time
+- **Access not approved.** Some models (the `gpt-image` family, Sora) require a one-time
   access request; the deployment error message links to the form.
 
 ### Watching your credit

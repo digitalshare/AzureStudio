@@ -167,3 +167,19 @@ async def test_sora1_jobs_flow_and_failure(tmp_path):
     provider = SoraProvider(s, httpx.MockTransport(failing))
     with pytest.raises(ProviderError, match="content_filter"):
         await provider.generate(ClipRequest("dunes", "1:1", 4, "zoom-in"), out, lambda f, s: None)
+
+
+async def test_flux_uses_black_forest_labs_route(tmp_path):
+    seen = {}
+
+    def handler(request):
+        seen["url"], seen["body"] = str(request.url), json.loads(request.content)
+        return httpx.Response(200, json={"data": [{"b64_json": png_b64()}]})
+
+    s = settings(tmp_path, image_deployment="FLUX.2-pro")
+    out = tmp_path / "f.mp4"
+    await AnimatedImageProvider(s, httpx.MockTransport(handler)).generate(
+        ClipRequest("a fox in snow", "16:9", 4, "zoom-in"), out, lambda f, s: None)
+    assert is_mp4(out.read_bytes())
+    assert seen["url"] == "https://res.example/providers/blackforestlabs/v1/flux-2-pro?api-version=preview"
+    assert (seen["body"]["width"], seen["body"]["height"], seen["body"]["model"]) == (1536, 864, "FLUX.2-pro")

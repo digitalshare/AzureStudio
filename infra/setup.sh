@@ -18,8 +18,8 @@ RESOURCE_NAME="${RESOURCE_NAME:-azurestudio-$(od -An -N3 -tx1 /dev/urandom | tr 
 ENV_FILE="$(cd "$(dirname "$0")/.." && pwd)/.env"
 
 # Models to try, best first. The first one of each list that deploys is used.
-IMAGE_MODELS=(gpt-image-1 gpt-image-1-mini dall-e-3)
-VIDEO_MODELS=(sora-2 sora)
+IMAGE_MODELS=(FLUX.2-pro FLUX-1.1-pro gpt-image-1.5 gpt-image-1-mini)
+VIDEO_MODELS=(sora-2)
 
 command -v az >/dev/null || { echo "Azure CLI not found. Install it from https://aka.ms/azure-cli"; exit 1; }
 az account show >/dev/null 2>&1 || { echo "Not signed in. Run: az login"; exit 1; }
@@ -37,23 +37,25 @@ fi
 
 # deploy <model>: deploys under the model's own name; returns non-zero if it cannot.
 deploy() {
-  local model="$1" version sku
-  version="$(az cognitiveservices account list-models -g "$RESOURCE_GROUP" -n "$RESOURCE_NAME" \
-    --query "[?name=='$model' && format=='OpenAI'].version | sort(@) | [-1]" -o tsv 2>/dev/null || true)"
-  if [ -z "$version" ] || [ "$version" = "None" ]; then
-    echo "  $model: not offered in $LOCATION for this subscription"
+  local model="$1" version format sku first=""
+  IFS=$'\t' read -r version format < <(az cognitiveservices account list-models \
+    -g "$RESOURCE_GROUP" -n "$RESOURCE_NAME" -o tsv 2>/dev/null \
+    --query "[?name=='$model' && lifecycleStatus!='Deprecated'] | [0].{v:version,f:format}") || true
+  if [ -z "${version:-}" ] || [ "$version" = "None" ]; then
+    echo "  $model: not offered (or retired) in $LOCATION for this subscription"
     return 1
   fi
   for sku in GlobalStandard Standard; do
     if az cognitiveservices account deployment create \
         -g "$RESOURCE_GROUP" -n "$RESOURCE_NAME" --deployment-name "$model" \
-        --model-name "$model" --model-version "$version" --model-format OpenAI \
+        --model-name "$model" --model-version "$version" --model-format "$format" \
         --sku-name "$sku" --sku-capacity 1 >/dev/null 2>"$ERR"; then
       echo "  $model ($version, $sku): deployed"
       return 0
     fi
+    [ -n "$first" ] || first="$(grep -m1 -E 'ERROR|Message' "$ERR" | cut -c1-240)"
   done
-  echo "  $model: could not deploy -- $(tr '\n' ' ' <"$ERR" | cut -c1-240)"
+  echo "  $model: could not deploy -- $first"
   return 1
 }
 

@@ -12,6 +12,14 @@ from .base import ClipRequest, Progress, Provider, ProviderError, send
 
 GPT_IMAGE_SIZE = {"16:9": "1536x1024", "9:16": "1024x1536", "1:1": "1024x1024"}
 DALLE_SIZE = {"16:9": "1792x1024", "9:16": "1024x1792", "1:1": "1024x1024"}
+FLUX_SIZE = {"16:9": (1536, 864), "9:16": (864, 1536), "1:1": (1024, 1024)}
+# FLUX models are served on a Black Forest Labs route rather than the OpenAI one.
+FLUX_ROUTE = {
+    "flux.2-pro": "flux-2-pro",
+    "flux.2-flex": "flux-2-flex",
+    "flux-1.1-pro": "flux-pro-1.1",
+    "flux.1-kontext-pro": "flux-kontext-pro",
+}
 
 
 class AnimatedImageProvider(Provider):
@@ -28,21 +36,29 @@ class AnimatedImageProvider(Provider):
 
     async def generate(self, req: ClipRequest, out: Path, progress: Progress) -> None:
         progress(0.05, "Generating image")
-        dalle = "dall-e" in self.s.image_deployment.lower()
-        body: dict = {
-            "prompt": f"Cinematic film still, {req.prompt}",
-            "n": 1,
-            "size": (DALLE_SIZE if dalle else GPT_IMAGE_SIZE)[req.aspect],
-        }
-        if dalle:
-            body["response_format"] = "b64_json"
+        prompt = f"Cinematic film still, {req.prompt}"
+        name = self.s.image_deployment.lower()
+        if name.startswith("flux"):
+            if name not in FLUX_ROUTE:
+                raise ProviderError(f"Unknown FLUX model '{self.s.image_deployment}'. Name the deployment after its model.")
+            width, height = FLUX_SIZE[req.aspect]
+            url = f"{self.s.endpoint}/providers/blackforestlabs/v1/{FLUX_ROUTE[name]}"
+            params = {"api-version": "preview"}
+            body: dict = {"prompt": prompt, "width": width, "height": height,
+                          "output_format": "png", "model": self.s.image_deployment}
         else:
-            body["quality"] = self.s.image_quality
-        url = f"{self.s.endpoint}/openai/deployments/{self.s.image_deployment}/images/generations"
+            dalle = "dall-e" in name
+            url = f"{self.s.endpoint}/openai/deployments/{self.s.image_deployment}/images/generations"
+            params = {"api-version": self.s.image_api_version}
+            body = {"prompt": prompt, "n": 1, "size": (DALLE_SIZE if dalle else GPT_IMAGE_SIZE)[req.aspect]}
+            if dalle:
+                body["response_format"] = "b64_json"
+            else:
+                body["quality"] = self.s.image_quality
         async with httpx.AsyncClient(timeout=300, transport=self.transport) as client:
             resp = await send(
                 client, "POST", url,
-                params={"api-version": self.s.image_api_version},
+                params=params,
                 headers={"api-key": self.s.api_key},
                 json=body,
             )
