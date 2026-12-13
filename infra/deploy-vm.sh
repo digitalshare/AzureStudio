@@ -9,6 +9,8 @@
 #     RESOURCE_GROUP  resource group               (default: azurestudio-rg)
 #     VM_NAME         VM name                      (default: azurestudio-vm)
 #     DNS_LABEL       first part of the web address (default: the AI resource name)
+#     STUDIO_DOMAIN   your own domain, e.g. studio.example.com (optional; can also
+#                     be set in .env). Point its DNS A record at the VM first.
 #
 # Re-run it any time to push the current code. No SSH port is opened: the script
 # installs everything through Azure's run-command channel. Only ports 80 and 443
@@ -28,6 +30,8 @@ VM_NAME="${VM_NAME:-azurestudio-vm}"
 ENDPOINT="$(get AZURE_OPENAI_ENDPOINT)"
 DNS_LABEL="${DNS_LABEL:-$(echo "$ENDPOINT" | sed -E 's#https://([^.]+)\..*#\1#')}"
 HOST="$DNS_LABEL.$VM_LOCATION.cloudapp.azure.com"
+STUDIO_DOMAIN="${STUDIO_DOMAIN:-$(get STUDIO_DOMAIN)}"
+SITES="$HOST${STUDIO_DOMAIN:+, $STUDIO_DOMAIN}"
 
 if [ -z "$(get STUDIO_PASSWORD)" ]; then
   printf '\nSTUDIO_PASSWORD=%s\n' "$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(20)))')" >>"$ENV_FILE"
@@ -104,7 +108,7 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
 cat >/etc/caddy/Caddyfile <<CADDY
-$HOST {
+$SITES {
 	encode gzip
 	reverse_proxy 127.0.0.1:8000
 }
@@ -123,5 +127,5 @@ az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShel
   --scripts @"$REMOTE" --query "value[0].message" -o tsv
 
 echo
-echo "Studio address: https://$HOST"
+echo "Studio address: https://${STUDIO_DOMAIN:-$HOST}"
 echo "Password:       the STUDIO_PASSWORD line in .env"

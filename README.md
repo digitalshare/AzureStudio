@@ -97,6 +97,8 @@ installs the studio behind Caddy with an automatic HTTPS certificate, and sets a
 sign-in password. If `.env` has no `STUDIO_PASSWORD`, a random one is generated
 and saved there. Re-run the script to push new code or a changed `.env`.
 
+- To use your own domain, point its DNS A record at the VM's public IP, set
+  `STUDIO_DOMAIN` in `.env`, and re-run the script. Both addresses then work.
 - Only ports 80 and 443 are open; there is no SSH port. The script installs
   through Azure's run-command channel.
 - `Standard_B1s` is the usual free-tier size, but free-trial subscriptions are
