@@ -10,7 +10,7 @@ def test_layout_text_describes_staging():
     text = layout_text(layout)
     assert "horizon is a level line across the middle" in text
     assert "one white lighthouse, tall in frame, right of centre, from the upper third down to the lower third" in text
-    assert "2 separate dark boulders, spread in the centre in the lower third" in text
+    assert "2 separate objects, each a dark boulder, spread in the centre in the lower third" in text
     assert "lighthouse at dusk" in build_prompt({"prompt": "A lighthouse at dusk"}, layout)
 
 

@@ -155,18 +155,35 @@ def describe_layout(scene, cam, labelled):
     far = cam.matrix_world.translation + Vector((forward.x, forward.y, 0)).normalized() * 1e5
     far.z = 0
     horizon = 1 - world_to_camera_view(scene, cam, far).y  # 0 = top of frame
+    # Only the parts of an object the camera can actually see count: sample a grid
+    # of points through its bounding box and keep those nothing else is in front of.
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    origin = cam.matrix_world.translation
+    steps = [i / 4 for i in range(5)]
     items = []
     for it, objs in labelled:
-        pts = [world_to_camera_view(scene, cam, o.matrix_world @ Vector(c)) for o in objs for c in o.bound_box]
-        pts = [p for p in pts if p.z > 0]
+        pts = []
+        for o in objs:
+            lo, hi = Vector(o.bound_box[0]), Vector(o.bound_box[6])
+            for fx in steps:
+                for fy in steps:
+                    for fz in steps:
+                        local = Vector((lo.x + (hi.x - lo.x) * fx, lo.y + (hi.y - lo.y) * fy, lo.z + (hi.z - lo.z) * fz))
+                        world = o.matrix_world @ local
+                        to = world - origin
+                        hit, loc, _n, _i, hit_obj, _m = scene.ray_cast(depsgraph, origin, to.normalized())
+                        if hit and hit_obj not in objs and (loc - origin).length < to.length - 0.5:
+                            continue
+                        p = world_to_camera_view(scene, cam, world)
+                        if p.z > 0 and 0 <= p.x <= 1 and 0 <= p.y <= 1:
+                            pts.append(p)
         if not pts:
             continue
         x0, x1 = min(p.x for p in pts), max(p.x for p in pts)
         y0, y1 = 1 - max(p.y for p in pts), 1 - min(p.y for p in pts)
-        if x1 < 0 or x0 > 1 or y1 < 0 or y0 > 1:
-            continue
-        box = [round(max(0, min(1, v)), 3) for v in (x0, y0, x1, y1)]
-        items.append({"label": it["label"], "box": box})
+        if max(x1 - x0, y1 - y0) < 0.03:
+            continue  # too small on screen to be worth describing
+        items.append({"label": it["label"], "box": [round(v, 3) for v in (x0, y0, x1, y1)]})
     return {"horizon": round(horizon, 3), "items": items}
 
 

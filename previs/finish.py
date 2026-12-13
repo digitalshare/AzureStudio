@@ -23,7 +23,7 @@ import httpx
 
 from app.config import load_settings
 from app.providers.animate import animate_image, ffmpeg_path
-from app.providers.base import send
+from app.providers.base import ProviderError, send
 
 MODEL = "FLUX.2-pro"
 ROUTE = "flux-2-pro"
@@ -72,10 +72,12 @@ def layout_text(layout: dict) -> str:
         if len(boxes) > 1:
             x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
             x1, y1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
-            parts.append(f"{len(boxes)} separate {label}s, spread {_horizontal((x0 + x1) / 2)} in {_vertical((y0 + y1) / 2)} of the frame")
+            parts.append(f"{len(boxes)} separate objects, each a {label}, spread {_horizontal((x0 + x1) / 2)} in {_vertical((y0 + y1) / 2)} of the frame")
             continue
         x0, y0, x1, y1 = boxes[0]
-        where = f"{_horizontal((x0 + x1) / 2)}, from {_vertical(y0)} down to {_vertical(y1)} of the frame"
+        top, bottom = _vertical(y0), _vertical(y1)
+        span = f"in {top}" if top == bottom else f"from {top} down to {bottom}"
+        where = f"{_horizontal((x0 + x1) / 2)}, {span} of the frame"
         parts.append(f"one {label}, {_size(x1 - x0, y1 - y0)}, {where}")
     return "; ".join(parts) + "."
 
@@ -107,10 +109,18 @@ async def finish(sequence: str, frames_dir: str, out_dir: str) -> None:
             key = out / f"shot_{shot['id']}_key.png"
             if not key.exists():  # re-runs reuse key frames already paid for
                 reference = base64.b64encode((shot_dir / layout["key_frame"]).read_bytes()).decode()
-                resp = await send(client, "POST", url, params={"api-version": "preview"}, json={
-                    "model": MODEL, "prompt": prompt, "input_image": reference,
-                    "width": 1536, "height": 864, "output_format": "png",
-                })
+                body = {"model": MODEL, "prompt": prompt, "input_image": reference,
+                        "width": 1536, "height": 864, "output_format": "png"}
+                for attempt in range(6):
+                    try:
+                        resp = await send(client, "POST", url, params={"api-version": "preview"}, json=body)
+                        break
+                    except ProviderError as exc:
+                        # Small deployments allow only a few requests a minute.
+                        if "429" not in str(exc) or attempt == 5:
+                            raise
+                        print(f"shot {shot['id']}: rate limited, waiting a minute")
+                        await asyncio.sleep(60)
                 key.write_bytes(base64.b64decode(resp.json()["data"][0]["b64_json"]))
             clip = out / f"shot_{shot['id']}.mp4"
             await animate_image(key, clip, "16:9", round(shot["seconds"]), shot.get("motion", "zoom-in"))
