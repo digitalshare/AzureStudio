@@ -38,6 +38,7 @@ class Clip:
 class Studio:
     def __init__(self, data_dir: Path, providers: dict[str, Provider], daily_limit: int = 0,
                  max_concurrent: int = 2):
+        self.extra_usage = lambda: 0  # Azure images used elsewhere in the studio today
         self.providers = providers
         self.daily_limit = daily_limit
         self.video_dir = data_dir / "videos"
@@ -88,7 +89,7 @@ class Studio:
         provider = self.providers.get(provider_id)
         if provider is None or not provider.available():
             raise StudioError("That generation mode is not configured.")
-        if provider.uses_azure and self.daily_limit and self.azure_clips_today() >= self.daily_limit:
+        if provider.uses_azure and self.daily_limit and self.azure_clips_today() + self.extra_usage() >= self.daily_limit:
             raise StudioError(
                 f"Daily limit of {self.daily_limit} Azure clips reached. "
                 "Raise DAILY_CLIP_LIMIT in .env to continue."

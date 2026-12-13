@@ -34,7 +34,11 @@ def font(size: int):
 
 
 def main(sequence: str, frames_dir: str, output: str) -> None:
-    seq = json.loads(Path(sequence).read_text())
+    n, fps = build(json.loads(Path(sequence).read_text()), frames_dir, output)
+    print(f"{output}: {n} frames, {n / fps:.1f}s at {fps} fps")
+
+
+def build(seq: dict, frames_dir, output) -> tuple[int, int]:
     fps = seq["fps"]
     src = Path(frames_dir)
     with tempfile.TemporaryDirectory() as tmp:
@@ -42,7 +46,7 @@ def main(sequence: str, frames_dir: str, output: str) -> None:
         for shot in seq["shots"]:
             frames = sorted((src / f"shot_{shot['id']}").glob("frame_*.png"))
             if not frames:
-                raise SystemExit(f"No frames for shot {shot['id']} in {src}")
+                raise RuntimeError(f"No frames for shot {shot['id']} in {src}")
             for i, path in enumerate(frames, 1):
                 img = Image.open(path).convert("RGB")
                 w, h = img.size
@@ -61,10 +65,10 @@ def main(sequence: str, frames_dir: str, output: str) -> None:
         subprocess.run(
             [ffmpeg(), "-y", "-loglevel", "error", "-framerate", str(fps), "-i", str(Path(tmp) / "%05d.png"),
              "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p", "-c:v", "libx264", "-crf", "18",
-             "-movflags", "+faststart", output],
+             "-movflags", "+faststart", str(output)],
             check=True,
         )
-    print(f"{output}: {n} frames, {n / fps:.1f}s at {fps} fps")
+    return n, fps
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
 from .providers import ClipRequest, Provider, build_providers
+from .sequences import Sequences, Spec
 from .studio import Studio, StudioError
 
 STATIC = Path(__file__).parent / "static"
@@ -37,6 +38,10 @@ class NewClip(BaseModel):
     motion: Literal["zoom-in", "zoom-out", "pan-right", "pan-left"] = "zoom-in"
 
 
+class RunStage(BaseModel):
+    stage: Literal["stills", "animatic", "final"]
+
+
 def create_app(settings: Settings | None = None, providers: dict[str, Provider] | None = None) -> FastAPI:
     settings = settings or load_settings()
     providers = providers or build_providers(settings)
@@ -45,8 +50,12 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
     async def lifespan(app: FastAPI):
         app.state.studio = Studio(
             settings.data_dir, providers, settings.daily_clip_limit, settings.max_concurrent)
+        studio = app.state.studio
+        app.state.sequences = Sequences(settings, lambda: studio.azure_clips_today() + app.state.sequences.images_today())
+        studio.extra_usage = app.state.sequences.images_today
         yield
-        await app.state.studio.close()
+        await app.state.sequences.close()
+        await studio.close()
 
     app = FastAPI(title="AzureStudio", lifespan=lifespan)
 
@@ -101,7 +110,7 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
             "azure_configured": settings.has_azure,
             "password_required": bool(settings.password),
             "daily_limit": settings.daily_clip_limit,
-            "used_today": s.azure_clips_today(),
+            "used_today": s.azure_clips_today() + s.extra_usage(),
         }
 
     @app.get("/api/clips")
@@ -129,6 +138,55 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
             raise HTTPException(404, "No such clip.")
         name = f"azurestudio-{clip_id}.mp4" if download else None
         return FileResponse(s.video_path(clip_id), media_type="video/mp4", filename=name)
+
+    # -- sequences (Blender previs) ------------------------------------------
+    def sequences() -> Sequences:
+        return app.state.sequences
+
+    def guarded(fn):
+        try:
+            return asdict(fn())
+        except KeyError:
+            raise HTTPException(404, "No such sequence.") from None
+        except StudioError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @app.get("/api/previs")
+    def previs_capabilities():
+        return sequences().capabilities()
+
+    @app.get("/api/sequences")
+    def list_sequences():
+        return [asdict(s) for s in sequences().list()]
+
+    @app.post("/api/sequences", status_code=201)
+    async def new_sequence(spec: Spec):
+        return asdict(sequences().create(spec))
+
+    @app.put("/api/sequences/{seq_id}")
+    async def update_sequence(seq_id: str, spec: Spec):
+        return guarded(lambda: sequences().update(seq_id, spec))
+
+    @app.post("/api/sequences/{seq_id}/run")
+    async def run_sequence(seq_id: str, body: RunStage):
+        return guarded(lambda: sequences().run(seq_id, body.stage))
+
+    @app.post("/api/sequences/{seq_id}/cancel", status_code=204)
+    async def cancel_sequence(seq_id: str):
+        await sequences().cancel(seq_id)
+
+    @app.delete("/api/sequences/{seq_id}", status_code=204)
+    async def delete_sequence(seq_id: str):
+        if not await sequences().delete(seq_id):
+            raise HTTPException(404, "No such sequence.")
+
+    @app.get("/media/sequences/{seq_id}/{name}")
+    def sequence_media(seq_id: str, name: str, download: bool = False):
+        path = sequences().media(seq_id, name)
+        if path is None:
+            raise HTTPException(404, "Not found.")
+        return FileResponse(path, filename=f"{seq_id}-{name}" if download else None,
+                            headers={"Cache-Control": "private, no-cache"})
 
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

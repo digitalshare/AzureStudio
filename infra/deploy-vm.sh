@@ -2,7 +2,9 @@
 # Deploys (or updates) AzureStudio on a small Azure VM with HTTPS and a password.
 #
 #   Prerequisites: `az login`, and a .env created by infra/setup.sh.
-#   Usage:         ./infra/deploy-vm.sh
+#   Usage:         ./infra/deploy-vm.sh            first deploy, or to change settings
+#                  ./infra/deploy-vm.sh --update   push new code only; needs no .env and
+#                                                  keeps the settings already on the VM
 #   Options (environment variables):
 #     VM_LOCATION     region for the VM            (default: northcentralus)
 #     VM_SIZE         VM size                      (default: Standard_B2ats_v2)
@@ -20,28 +22,35 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="$ROOT/.env"
-[ -f "$ENV_FILE" ] || { echo "No .env found. Run infra/setup.sh first."; exit 1; }
+MODE=full; [ "${1:-}" = "--update" ] && MODE=update
 get() { grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- || true; }
 
 VM_LOCATION="${VM_LOCATION:-northcentralus}"
 VM_SIZE="${VM_SIZE:-Standard_B2ats_v2}"
 RESOURCE_GROUP="${RESOURCE_GROUP:-azurestudio-rg}"
 VM_NAME="${VM_NAME:-azurestudio-vm}"
-ENDPOINT="$(get AZURE_OPENAI_ENDPOINT)"
-DNS_LABEL="${DNS_LABEL:-$(echo "$ENDPOINT" | sed -E 's#https://([^.]+)\..*#\1#')}"
-HOST="$DNS_LABEL.$VM_LOCATION.cloudapp.azure.com"
-STUDIO_DOMAIN="${STUDIO_DOMAIN:-$(get STUDIO_DOMAIN)}"
-SITES="$HOST${STUDIO_DOMAIN:+, $STUDIO_DOMAIN}"
+SITES=""; ENV_B64=""
 
-if [ -z "$(get STUDIO_PASSWORD)" ]; then
-  printf '\nSTUDIO_PASSWORD=%s\n' "$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(20)))')" >>"$ENV_FILE"
-  echo "Generated a studio password and saved it in .env (STUDIO_PASSWORD)."
+if [ "$MODE" = full ]; then
+  [ -f "$ENV_FILE" ] || { echo "No .env found. Run infra/setup.sh first, or use --update to push code only."; exit 1; }
+  ENDPOINT="$(get AZURE_OPENAI_ENDPOINT)"
+  DNS_LABEL="${DNS_LABEL:-$(echo "$ENDPOINT" | sed -E 's#https://([^.]+)\..*#\1#')}"
+  HOST="$DNS_LABEL.$VM_LOCATION.cloudapp.azure.com"
+  STUDIO_DOMAIN="${STUDIO_DOMAIN:-$(get STUDIO_DOMAIN)}"
+  SITES="$HOST${STUDIO_DOMAIN:+, $STUDIO_DOMAIN}"
+  if [ -z "$(get STUDIO_PASSWORD)" ]; then
+    printf '\nSTUDIO_PASSWORD=%s\n' "$(python3 -c 'import secrets,string; print("".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(20)))')" >>"$ENV_FILE"
+    echo "Generated a studio password and saved it in .env (STUDIO_PASSWORD)."
+  fi
 fi
 
 command -v az >/dev/null || { echo "Azure CLI not found."; exit 1; }
-az account show >/dev/null 2>&1 || { echo "Not signed in. Run: az login"; exit 1; }
+[ -n "${DRY_RUN:-}" ] || az account show >/dev/null 2>&1 || { echo "Not signed in. Run: az login"; exit 1; }
 
-if ! az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" >/dev/null 2>&1; then
+if [ -n "${DRY_RUN:-}" ]; then
+  :
+elif ! az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" >/dev/null 2>&1; then
+  [ "$MODE" = full ] || { echo "VM $VM_NAME not found in $RESOURCE_GROUP; run without --update first."; exit 1; }
   echo "Creating VM $VM_NAME ($VM_SIZE, $VM_LOCATION)"
   az vm create -g "$RESOURCE_GROUP" -n "$VM_NAME" --location "$VM_LOCATION" \
     --image Ubuntu2404 --size "$VM_SIZE" \
@@ -53,8 +62,8 @@ if ! az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" >/dev/null 2>&1; then
 fi
 
 REMOTE="$(mktemp)"; trap 'rm -f "$REMOTE"' EXIT
-CODE_B64="$(cd "$ROOT" && tar czf - --exclude=__pycache__ app requirements.txt | base64 -w0)"
-ENV_B64="$(cat <<ENV | base64 -w0
+CODE_B64="$(cd "$ROOT" && tar czf - --exclude=__pycache__ app previs requirements.txt | base64 -w0)"
+[ "$MODE" = full ] && ENV_B64="$(cat <<ENV | base64 -w0
 AZURE_OPENAI_ENDPOINT=$ENDPOINT
 AZURE_OPENAI_API_KEY=$(get AZURE_OPENAI_API_KEY)
 AZURE_IMAGE_DEPLOYMENT=$(get AZURE_IMAGE_DEPLOYMENT)
@@ -65,6 +74,7 @@ AZURE_SORA_API_STYLE=$(get AZURE_SORA_API_STYLE)
 DAILY_CLIP_LIMIT=$(get DAILY_CLIP_LIMIT)
 STUDIO_PASSWORD=$(get STUDIO_PASSWORD)
 MAX_CONCURRENT_CLIPS=1
+BLENDER_PYTHON=/opt/azurestudio/.bvenv/bin/python
 DATA_DIR=/var/lib/azurestudio
 ENV
 )"
@@ -82,11 +92,25 @@ if [ ! -f /swapfile ]; then
 fi
 id azurestudio >/dev/null 2>&1 || useradd --system --home /opt/azurestudio --shell /usr/sbin/nologin azurestudio
 mkdir -p /opt/azurestudio /var/lib/azurestudio
-rm -rf /opt/azurestudio/app
+rm -rf /opt/azurestudio/app /opt/azurestudio/previs
 echo '$CODE_B64' | base64 -d | tar xzf - -C /opt/azurestudio
 [ -d /opt/azurestudio/.venv ] || python3 -m venv /opt/azurestudio/.venv
 /opt/azurestudio/.venv/bin/pip install -q -r /opt/azurestudio/requirements.txt
-echo '$ENV_B64' | base64 -d >/opt/azurestudio/.env
+# Blender (for the Sequences page) needs Python 3.13 and a few X/GL libraries.
+if ! /opt/azurestudio/.bvenv/bin/python -c 'import bpy' 2>/dev/null; then
+  apt-get update -qq
+  apt-get install -y -qq libx11-6 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libxext6 libgl1 libegl1 >/dev/null
+  /opt/azurestudio/.venv/bin/pip install -q uv
+  export UV_PYTHON_INSTALL_DIR=/opt/azurestudio/.python UV_CACHE_DIR=/tmp/uv-cache
+  rm -rf /opt/azurestudio/.bvenv
+  /opt/azurestudio/.venv/bin/uv venv -q --python 3.13 /opt/azurestudio/.bvenv
+  /opt/azurestudio/.venv/bin/uv pip install -q --python /opt/azurestudio/.bvenv/bin/python bpy
+  rm -rf /tmp/uv-cache
+fi
+if [ -n '$ENV_B64' ]; then
+  echo '$ENV_B64' | base64 -d >/opt/azurestudio/.env
+fi
+grep -q '^BLENDER_PYTHON=' /opt/azurestudio/.env || echo 'BLENDER_PYTHON=/opt/azurestudio/.bvenv/bin/python' >>/opt/azurestudio/.env
 chmod 600 /opt/azurestudio/.env
 chown -R azurestudio:azurestudio /opt/azurestudio/.env /var/lib/azurestudio
 cat >/etc/systemd/system/azurestudio.service <<UNIT
@@ -98,6 +122,7 @@ Wants=network-online.target
 [Service]
 User=azurestudio
 WorkingDirectory=/opt/azurestudio
+Environment=HOME=/var/lib/azurestudio
 ExecStart=/opt/azurestudio/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 Restart=on-failure
 NoNewPrivileges=true
@@ -107,12 +132,14 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+if [ -n '$SITES' ]; then
 cat >/etc/caddy/Caddyfile <<CADDY
 $SITES {
 	encode gzip
 	reverse_proxy 127.0.0.1:8000
 }
 CADDY
+fi
 systemctl daemon-reload
 systemctl enable -q azurestudio caddy
 systemctl restart azurestudio
@@ -120,12 +147,19 @@ systemctl reload caddy 2>/dev/null || systemctl restart caddy
 sleep 4
 echo "service: \$(systemctl is-active azurestudio)  caddy: \$(systemctl is-active caddy)"
 echo "local check: \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/session)"
+echo "blender: \$(sudo -u azurestudio HOME=/var/lib/azurestudio /opt/azurestudio/.bvenv/bin/python -c 'import bpy; print(bpy.app.version_string)' 2>&1 | tail -1)"
+free -m | sed -n 2,3p; df -h / | tail -1
 REMOTE_SCRIPT
 
-echo "Installing the studio on the VM (a few minutes the first time)"
+if [ -n "${DRY_RUN:-}" ]; then cat "$REMOTE"; exit 0; fi
+echo "Installing the studio on the VM (10-15 minutes when Blender is installed for the first time)"
 az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
   --scripts @"$REMOTE" --query "value[0].message" -o tsv
 
 echo
-echo "Studio address: https://${STUDIO_DOMAIN:-$HOST}"
-echo "Password:       the STUDIO_PASSWORD line in .env"
+if [ "$MODE" = full ]; then
+  echo "Studio address: https://${STUDIO_DOMAIN:-$HOST}"
+  echo "Password:       the STUDIO_PASSWORD line in .env"
+else
+  echo "Code updated; address, password and Azure settings on the VM are unchanged."
+fi

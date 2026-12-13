@@ -97,6 +97,17 @@ installs the studio behind Caddy with an automatic HTTPS certificate, and sets a
 sign-in password. If `.env` has no `STUDIO_PASSWORD`, a random one is generated
 and saved there. Re-run the script to push new code or a changed `.env`.
 
+To push new code only, from any machine signed in to Azure (for example the
+Portal's Cloud Shell), with no `.env` needed:
+
+```bash
+./infra/deploy-vm.sh --update
+```
+
+It keeps the address, password and Azure settings already on the VM. The deploy
+also installs Blender on the VM for the Sequences page; the first time this
+adds 10-15 minutes.
+
 - To use your own domain, point its DNS A record at the VM's public IP, set
   `STUDIO_DOMAIN` in `.env`, and re-run the script. Both addresses then work.
 - Only ports 80 and 443 are open; there is no SSH port. The script installs
@@ -111,15 +122,27 @@ and saved there. Re-run the script to push new code or a changed `.env`.
 Whenever `STUDIO_PASSWORD` is set, every API and video URL requires sign-in.
 Leave it empty for local use.
 
-## Previs with Blender (experimental)
+## Sequences: previs with Blender
 
-`previs/` stages a multi-shot sequence in 3D before any image is paid for, then
-uses that staging to guide the final frames. It is a command-line workflow and
-is not wired into the web UI yet.
+The **Sequences** tab stages a multi-shot sequence in 3D before any image is
+paid for, then uses that staging to guide the final frames:
 
-```bash
-pip install bpy
-```
+1. **Check framing** renders one Blender frame per shot (seconds, free).
+2. **Render animatic** renders every frame with Cycles and cuts the shots
+   together with slates (minutes, free).
+3. **Finish with FLUX** generates one guided key frame per shot (one Azure image
+   each, counted against `DAILY_CLIP_LIMIT`), animates it and cuts the final video.
+
+The shot list is edited as JSON: a set built from simple shapes (sea, cliff,
+tower, house, rock, figure), a sun and sky, and one camera move per shot. The
+server fixes the previs at 480x270, 8 fps, at most 8 shots of 6 seconds.
+
+The server needs Blender's Python module. `infra/deploy-vm.sh` installs it on
+the VM. Locally, create a Python 3.13 environment with `pip install bpy` and
+point `BLENDER_PYTHON` in `.env` at its `python`; without it the tab still opens
+but steps 1 and 2 are disabled. Step 3 needs `AZURE_IMAGE_DEPLOYMENT=FLUX.2-pro`.
+
+The same steps work from the command line:
 
 ```bash
 python previs/stage.py previs/lighthouse.json out/previs
@@ -158,12 +181,14 @@ pixel-exact but leaves them looking like the blockout.
 app/
   main.py            FastAPI routes: /api/config, /api/clips, /media/<id>.mp4
   studio.py          clip store (data/clips.json) and background rendering
+  sequences.py       sequence store, shot-list validation, Blender and FLUX jobs
   providers/
     image.py         Azure image generation -> animate.py
     sora.py          Azure Sora: submit job, poll, download
     demo.py          local placeholder
     animate.py       ffmpeg pan/zoom
   static/            the browser UI (plain HTML/CSS/JS)
+previs/              Blender staging, animatic and FLUX finishing scripts
 infra/setup.sh       creates the Azure AI resource and model deployment
 infra/deploy-vm.sh   hosts the studio on a VM with HTTPS and a password
 ```

@@ -9,6 +9,10 @@
 <body>
 <header>
   <h1><span class="mark" aria-hidden="true"></span>AzureStudio</h1>
+  <nav id="tabs" class="segmented" hidden>
+    <label><input type="radio" name="view" value="clips" checked><span>Clips</span></label>
+    <label><input type="radio" name="view" value="sequences"><span>Sequences</span></label>
+  </nav>
   <div class="header-right">
     <p id="usage" class="muted"></p>
     <button type="button" id="signout" hidden>Sign out</button>
@@ -24,7 +28,8 @@
 </form>
 
 
-<main hidden>
+<div id="app" hidden>
+<main id="clips-view">
   <form id="composer" autocomplete="off">
     <div id="notice" class="notice" hidden></div>
 
@@ -79,6 +84,55 @@
   </section>
 </main>
 
+<main id="sequences-view" hidden>
+  <form id="seq-form" class="panel" autocomplete="off">
+    <div id="seq-notice" class="notice" hidden></div>
+    <div>
+      <label for="seq-select">Sequence</label>
+      <div class="inline">
+        <select id="seq-select"></select>
+        <button type="button" id="seq-new">New</button>
+        <button type="button" id="seq-delete" class="quiet">Delete</button>
+      </div>
+    </div>
+    <div>
+      <label for="seq-spec">Shot list (set, light and camera per shot)</label>
+      <textarea id="seq-spec" class="code" rows="16" spellcheck="false"></textarea>
+      <p class="muted small">Positions are in metres, z is up. Changing the shot list clears its renders.</p>
+    </div>
+    <p id="seq-error" class="error" role="alert" hidden></p>
+    <ol class="steps">
+      <li>
+        <button type="button" data-stage="stills">Check framing</button>
+        <span class="muted small">One Blender frame per shot. Fast and free.</span>
+      </li>
+      <li>
+        <button type="button" data-stage="animatic">Render animatic</button>
+        <span class="muted small">Every frame with Cycles, cut with slates. Free, takes minutes.</span>
+      </li>
+      <li>
+        <button type="button" data-stage="final" class="primary">Finish with FLUX</button>
+        <span class="muted small" id="seq-cost">One Azure image per shot.</span>
+      </li>
+    </ol>
+  </form>
+
+  <section aria-label="Sequence results">
+    <div id="seq-status" class="status-line" hidden>
+      <div class="status-text"><span id="seq-message"></span><button type="button" id="seq-cancel" class="quiet">Cancel</button></div>
+      <div class="bar"><i id="seq-bar"></i></div>
+    </div>
+    <p id="seq-failed" class="error" role="alert" hidden></p>
+    <div id="seq-videos" class="videos"></div>
+    <div id="seq-shots" class="shots"></div>
+    <div id="seq-empty" class="empty">
+      <p>Nothing rendered yet.</p>
+      <p class="muted">Start with Check framing to see each shot's camera set-up.</p>
+    </div>
+  </section>
+</main>
+</div>
+
 <template id="clip-template">
   <article class="clip">
     <div class="stage"></div>
@@ -95,5 +149,6 @@
 </template>
 
 <script src="app.js"></script>
+<script src="sequences.js"></script>
 </body>
 </html>

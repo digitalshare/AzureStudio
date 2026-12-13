@@ -23,6 +23,7 @@ class Settings:
     data_dir: Path
     password: str = ""
     max_concurrent: int = 2
+    blender_python: str = ""
 
     @property
     def has_azure(self) -> bool:
@@ -42,5 +43,6 @@ def load_settings() -> Settings:
         daily_clip_limit=int(env("DAILY_CLIP_LIMIT", "20") or 0),
         data_dir=Path(env("DATA_DIR", "data")),
         password=env("STUDIO_PASSWORD", ""),
+        blender_python=env("BLENDER_PYTHON", "").strip(),
         max_concurrent=max(1, int(env("MAX_CONCURRENT_CLIPS", "2") or 2)),
     )

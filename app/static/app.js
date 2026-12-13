@@ -16,7 +16,11 @@ async function api(path, options) {
     try {
       const body = await res.json();
       if (typeof body.detail === "string") message = body.detail;
-      else if (Array.isArray(body.detail)) message = body.detail.map((d) => d.msg).join("; ");
+      else if (Array.isArray(body.detail)) {
+        message = body.detail
+          .map((d) => [d.loc?.slice(1).join("."), d.msg.replace(/^Value error, /, "")].filter(Boolean).join(": "))
+          .join("; ");
+      }
     } catch {}
     throw new Error(message);
   }
@@ -25,7 +29,8 @@ async function api(path, options) {
 
 function showLogin() {
   clearTimeout(pollTimer);
-  document.querySelector("main").hidden = true;
+  $("app").hidden = true;
+  $("tabs").hidden = true;
   $("signout").hidden = true;
   $("usage").textContent = "";
   $("login").hidden = false;
@@ -37,9 +42,11 @@ async function start() {
   if (!session.signed_in) return showLogin();
   $("login").hidden = true;
   $("signout").hidden = !session.password_required;
-  document.querySelector("main").hidden = false;
+  $("app").hidden = false;
+  $("tabs").hidden = false;
   await loadConfig();
   await refresh();
+  await startSequences();
 }
 
 $("login").addEventListener("submit", async (event) => {
@@ -62,6 +69,12 @@ $("login").addEventListener("submit", async (event) => {
 $("signout").addEventListener("click", async () => {
   await api("/api/logout", { method: "POST" });
   showLogin();
+});
+
+$("tabs").addEventListener("change", () => {
+  const view = document.querySelector("input[name=view]:checked").value;
+  $("clips-view").hidden = view !== "clips";
+  $("sequences-view").hidden = view !== "sequences";
 });
 
 function selected(name) {
@@ -105,7 +118,7 @@ async function loadConfig() {
       "Run <code>infra/setup.sh</code> or fill in <code>.env</code>, then restart.";
   }
   $("usage").textContent = cfg.azure_configured
-    ? (cfg.daily_limit ? `${cfg.used_today} of ${cfg.daily_limit} Azure clips used today` : `${cfg.used_today} Azure clips today`)
+    ? (cfg.daily_limit ? `${cfg.used_today} of ${cfg.daily_limit} Azure images used today` : `${cfg.used_today} Azure images today`)
     : "Demo mode";
   syncOptions();
 }
