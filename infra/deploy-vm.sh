@@ -49,8 +49,17 @@ command -v az >/dev/null || { echo "Azure CLI not found."; exit 1; }
 
 if [ -n "${DRY_RUN:-}" ]; then
   :
-elif ! az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" >/dev/null 2>&1; then
-  [ "$MODE" = full ] || { echo "VM $VM_NAME not found in $RESOURCE_GROUP; run without --update first."; exit 1; }
+elif ! VM_ERROR="$(az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" -o none 2>&1)"; then
+  if ! echo "$VM_ERROR" | grep -q -E 'ResourceNotFound|ResourceGroupNotFound'; then
+    echo "Could not look up the VM in subscription '$(az account show --query name -o tsv)':"
+    echo "$VM_ERROR" | grep -v -i warning | head -5
+    exit 1
+  fi
+  if [ "$MODE" = update ]; then
+    echo "VM $VM_NAME was not found in resource group $RESOURCE_GROUP of subscription '$(az account show --query name -o tsv)'."
+    echo "If the studio is in another subscription, select it with: az account set --subscription <name or id>"
+    exit 1
+  fi
   echo "Creating VM $VM_NAME ($VM_SIZE, $VM_LOCATION)"
   az vm create -g "$RESOURCE_GROUP" -n "$VM_NAME" --location "$VM_LOCATION" \
     --image Ubuntu2404 --size "$VM_SIZE" \
