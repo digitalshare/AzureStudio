@@ -71,7 +71,7 @@ elif ! VM_ERROR="$(az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" -o none 2>&1)";
 fi
 
 REMOTE="$(mktemp)"; trap 'rm -f "$REMOTE"' EXIT
-CODE_B64="$(cd "$ROOT" && tar czf - --exclude=__pycache__ app previs requirements.txt | base64 -w0)"
+CODE_B64="$(cd "$ROOT" && COPYFILE_DISABLE=1 tar czf - --no-xattrs --exclude=__pycache__ app previs requirements.txt | base64 -w0)"
 [ "$MODE" = full ] && ENV_B64="$(cat <<ENV | base64 -w0
 AZURE_OPENAI_ENDPOINT=$ENDPOINT
 AZURE_OPENAI_API_KEY=$(get AZURE_OPENAI_API_KEY)
