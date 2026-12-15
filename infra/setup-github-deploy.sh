@@ -38,12 +38,27 @@ fi
 SP_ID="$(az ad sp show --id "$APP_ID" --query id -o tsv 2>/dev/null || true)"
 [ -n "$SP_ID" ] || SP_ID="$(az ad sp create --id "$APP_ID" --query id -o tsv)"
 
-SUBJECT="repo:$REPO:ref:refs/heads/$BRANCH"
-if [ -z "$(az ad app federated-credential list --id "$APP_ID" --query "[?subject=='$SUBJECT'].name" -o tsv)" ]; then
-  NAME="github-$(printf %s "$BRANCH" | tr -c 'A-Za-z0-9-' '-' | cut -c1-100)"
-  az ad app federated-credential create --id "$APP_ID" -o none --parameters \
-    "{\"name\":\"$NAME\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$SUBJECT\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+# GitHub identifies the repository to Azure by its owner's and its own numeric
+# IDs, e.g. repo:owner@123/name@456:ref:refs/heads/main, so look them up.
+if [ -z "${SUBJECT:-}" ]; then
+  IDS="$(gh api "repos/$REPO" --jq '"\(.owner.id) \(.id)"' 2>/dev/null || true)"
+  if [ -z "$IDS" ]; then
+    echo "Could not look up $REPO with the GitHub CLI. Sign in with 'gh auth login', or set SUBJECT to the"
+    echo "subject claim shown in the failed workflow run's 'Sign in to Azure' step, then re-run."
+    exit 1
+  fi
+  OWNER_ID="${IDS% *}"; REPO_ID="${IDS#* }"
+  SUBJECT="repo:${REPO%%/*}@$OWNER_ID/${REPO#*/}@$REPO_ID:ref:refs/heads/$BRANCH"
+fi
+CRED_NAME="github-$(printf %s "$BRANCH" | tr -c 'A-Za-z0-9-' '-' | cut -c1-100)"
+CRED_JSON="{\"name\":\"$CRED_NAME\",\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"$SUBJECT\",\"audiences\":[\"api://AzureADTokenExchange\"]}"
+CURRENT="$(az ad app federated-credential list --id "$APP_ID" --query "[?name=='$CRED_NAME'].subject | [0]" -o tsv)"
+if [ -z "$CURRENT" ]; then
+  az ad app federated-credential create --id "$APP_ID" -o none --parameters "$CRED_JSON"
   echo "Trusted GitHub Actions runs on $REPO, branch $BRANCH"
+elif [ "$CURRENT" != "$SUBJECT" ]; then
+  az ad app federated-credential update --id "$APP_ID" --federated-credential-id "$CRED_NAME" -o none --parameters "$CRED_JSON"
+  echo "Updated the GitHub trust to subject $SUBJECT"
 fi
 
 if [ -z "$(az role assignment list --assignee "$SP_ID" --role "$ROLE" --scope "$SCOPE" --query '[0].id' -o tsv)" ]; then
