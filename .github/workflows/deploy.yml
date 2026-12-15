@@ -1,0 +1,53 @@
+# Deploys the studio's code to the Azure VM whenever it changes on the deploy branch.
+#
+# Signs in to Azure with OpenID Connect: the app registration created by
+# infra/setup-github-deploy.sh trusts only runs on this branch, so no Azure
+# password or key is stored in GitHub. Its IDs live in repository secrets
+# (AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID) so they stay out of
+# the public logs.
+name: Deploy to VM
+
+on:
+  push:
+    branches: [claude/optimistic-goodall-s1t0yz]
+    paths:
+      - "app/**"
+      - "previs/**"
+      - "requirements.txt"
+      - "infra/deploy-vm.sh"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-vm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONFIGURED: ${{ secrets.AZURE_CLIENT_ID != '' }}
+    steps:
+      - name: Check setup
+        if: env.CONFIGURED != 'true'
+        run: echo "::notice::Deploy skipped. Run infra/setup-github-deploy.sh once to connect this repository to Azure."
+
+      - uses: actions/checkout@v7
+        if: env.CONFIGURED == 'true'
+
+      - name: Sign in to Azure
+        if: env.CONFIGURED == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Push code to the VM
+        if: env.CONFIGURED == 'true'
+        run: ./infra/deploy-vm.sh --update

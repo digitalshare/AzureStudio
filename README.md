@@ -119,6 +119,24 @@ adds 10-15 minutes.
   disk and public IP your account covers; anything else draws on your credit.
 - Stop paying for it: `az vm deallocate -g azurestudio-rg -n azurestudio-vm`
 
+### Automatic deploys with GitHub Actions
+
+`.github/workflows/deploy.yml` runs `./infra/deploy-vm.sh --update` whenever the
+studio's code changes on the deploy branch, and fails if the studio does not
+come back up. It signs in to Azure with OpenID Connect, so no Azure password or
+key is stored in GitHub. Connect it once, from a terminal signed in to the
+studio's Azure directory:
+
+```bash
+./infra/setup-github-deploy.sh
+```
+
+This creates an app registration that trusts only workflow runs on the deploy
+branch and can manage only the VMs in `azurestudio-rg`. If the GitHub CLI is
+signed in, it saves the three IDs as repository secrets; otherwise it prints
+them for you to add under Settings > Secrets and variables > Actions. Until the
+secrets exist, the workflow skips the deploy with a notice.
+
 Whenever `STUDIO_PASSWORD` is set, every API and video URL requires sign-in.
 Leave it empty for local use.
 

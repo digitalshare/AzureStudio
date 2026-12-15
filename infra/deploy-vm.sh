@@ -158,12 +158,23 @@ echo "service: \$(systemctl is-active azurestudio)  caddy: \$(systemctl is-activ
 echo "local check: \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/session)"
 echo "blender: \$(sudo -u azurestudio HOME=/var/lib/azurestudio /opt/azurestudio/.bvenv/bin/python -c 'import bpy; print(bpy.app.version_string)' 2>&1 | tail -1)"
 free -m | sed -n 2,3p; df -h / | tail -1
+if systemctl is-active --quiet azurestudio && [ "\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/session)" = 200 ]; then
+  echo "DEPLOY_CHECK=ok"
+else
+  echo "DEPLOY_CHECK=failed"
+  journalctl -u azurestudio -n 20 --no-pager
+fi
 REMOTE_SCRIPT
 
 if [ -n "${DRY_RUN:-}" ]; then cat "$REMOTE"; exit 0; fi
 echo "Installing the studio on the VM (10-15 minutes when Blender is installed for the first time)"
-az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
-  --scripts @"$REMOTE" --query "value[0].message" -o tsv
+OUTPUT="$(az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
+  --scripts @"$REMOTE" --query "value[0].message" -o tsv)"
+echo "$OUTPUT"
+if ! echo "$OUTPUT" | grep -q 'DEPLOY_CHECK=ok'; then
+  echo "The studio did not come back up after the deploy; see the output above."
+  exit 1
+fi
 
 echo
 if [ "$MODE" = full ]; then
