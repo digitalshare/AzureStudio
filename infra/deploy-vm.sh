@@ -170,6 +170,13 @@ fi
 REMOTE_SCRIPT
 
 if [ -n "${DRY_RUN:-}" ]; then cat "$REMOTE"; exit 0; fi
+POWER="$(az vm get-instance-view -g "$RESOURCE_GROUP" -n "$VM_NAME" \
+  --query "instanceView.statuses[?starts_with(code, 'PowerState/')].displayStatus | [0]" -o tsv)"
+if [ "$POWER" != "VM running" ]; then
+  echo "The VM is not running (state: ${POWER:-unknown}), so there is nothing to deploy to."
+  echo "Start it, then deploy again:  az vm start -g $RESOURCE_GROUP -n $VM_NAME"
+  exit 1
+fi
 echo "Installing the studio on the VM (10-15 minutes when Blender is installed for the first time)"
 OUTPUT="$(az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
   --scripts @"$REMOTE" --query "value[0].message" -o tsv)"
