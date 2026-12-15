@@ -71,6 +71,7 @@ elif ! VM_ERROR="$(az vm show -g "$RESOURCE_GROUP" -n "$VM_NAME" -o none 2>&1)";
 fi
 
 REMOTE="$(mktemp)"; trap 'rm -f "$REMOTE"' EXIT
+VERSION="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 CODE_B64="$(cd "$ROOT" && COPYFILE_DISABLE=1 tar czf - --no-xattrs --exclude=__pycache__ app previs requirements.txt | base64 -w0)"
 [ "$MODE" = full ] && ENV_B64="$(cat <<ENV | base64 -w0
 AZURE_OPENAI_ENDPOINT=$ENDPOINT
@@ -103,6 +104,7 @@ id azurestudio >/dev/null 2>&1 || useradd --system --home /opt/azurestudio --she
 mkdir -p /opt/azurestudio /var/lib/azurestudio
 rm -rf /opt/azurestudio/app /opt/azurestudio/previs
 echo '$CODE_B64' | base64 -d | tar xzf - -C /opt/azurestudio
+echo '$VERSION' >/opt/azurestudio/VERSION
 [ -d /opt/azurestudio/.venv ] || python3 -m venv /opt/azurestudio/.venv
 /opt/azurestudio/.venv/bin/pip install -q -r /opt/azurestudio/requirements.txt
 # Blender (for the Sequences page) needs Python 3.13 and a few X/GL libraries.
@@ -154,6 +156,7 @@ systemctl enable -q azurestudio caddy
 systemctl restart azurestudio
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 sleep 4
+echo "version: $VERSION"
 echo "service: \$(systemctl is-active azurestudio)  caddy: \$(systemctl is-active caddy)"
 echo "local check: \$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/session)"
 echo "blender: \$(sudo -u azurestudio HOME=/var/lib/azurestudio /opt/azurestudio/.bvenv/bin/python -c 'import bpy; print(bpy.app.version_string)' 2>&1 | tail -1)"

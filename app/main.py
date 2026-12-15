@@ -20,6 +20,7 @@ from .sequences import Sequences, Spec
 from .studio import Studio, StudioError
 
 STATIC = Path(__file__).parent / "static"
+VERSION_FILE = Path(__file__).parent.parent / "VERSION"  # written by infra/deploy-vm.sh
 COOKIE = "studio_session"
 SESSION_SECONDS = 30 * 24 * 3600
 OPEN_PATHS = {"/api/login", "/api/logout", "/api/session"}
@@ -76,9 +77,11 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
             return JSONResponse({"detail": "Sign in required."}, status_code=401)
         return await call_next(request)
 
+    version = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else "dev"
+
     @app.get("/api/session")
     def session(request: Request):
-        return {"password_required": bool(settings.password), "signed_in": signed_in(request)}
+        return {"password_required": bool(settings.password), "signed_in": signed_in(request), "version": version}
 
     @app.post("/api/login", status_code=204)
     def login(body: Login, request: Request, response: Response):

@@ -189,7 +189,8 @@ def test_password_protects_api_and_media(tmp_path):
     s = settings(tmp_path, endpoint="", api_key="", password="open sesame")
     with TestClient(create_app(s)) as client:
         assert client.get("/").status_code == 200  # the sign-in page itself is public
-        assert client.get("/api/session").json() == {"password_required": True, "signed_in": False}
+        session = client.get("/api/session").json()
+        assert (session["password_required"], session["signed_in"], session["version"]) == (True, False, "dev")
         assert client.get("/api/clips").status_code == 401
         assert client.get("/api/config").status_code == 401
         assert client.post("/api/clips", json={"prompt": "a lighthouse", "provider": "demo"}).status_code == 401
