@@ -59,6 +59,7 @@ async def animate_image(image: Path, out: Path, aspect: str, seconds: int, motio
         _, err = await proc.communicate()
     except asyncio.CancelledError:
         proc.kill()
+        await proc.wait()  # reap it, so no zombie process or open pipe is left behind
         raise
     if proc.returncode != 0:
         raise ProviderError(f"ffmpeg failed: {err.decode(errors='replace')[-300:]}")

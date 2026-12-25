@@ -153,7 +153,13 @@ async def finish(seq: dict, frames_dir: Path, out_dir: Path, settings, progress=
     proc = await asyncio.create_subprocess_exec(
         ffmpeg_path(), "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
         "-i", str(listing), "-c", "copy", "-movflags", "+faststart", str(final))
-    if await proc.wait() != 0:
+    try:
+        code = await proc.wait()
+    except asyncio.CancelledError:
+        proc.kill()
+        await proc.wait()
+        raise
+    if code != 0:
         raise ProviderError("Could not cut the final video.")
     return final
 
