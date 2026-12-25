@@ -121,9 +121,11 @@ adds 10-15 minutes.
 
 ### Automatic deploys with GitHub Actions
 
-`.github/workflows/deploy.yml` runs `./infra/deploy-vm.sh --update` whenever the
-studio's code changes on the deploy branch, and fails if the studio does not
-come back up. It signs in to Azure with OpenID Connect, so no Azure password or
+`.github/workflows/deploy.yml` runs the tests whenever the studio's code
+changes, and on the deploy branch runs `./infra/deploy-vm.sh --update` only if
+they pass. The deploy fails if the studio does not come back up; if the VM is
+stopped it is skipped with a warning (start the VM, then re-run the job). Pull
+requests run the tests only. It signs in to Azure with OpenID Connect, so no Azure password or
 key is stored in GitHub. Connect it once, from a terminal signed in to the
 studio's Azure directory:
 

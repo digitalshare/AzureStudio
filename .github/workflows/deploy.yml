@@ -1,35 +1,62 @@
-# Deploys the studio's code to the Azure VM whenever it changes on the deploy branch.
+# Runs the tests on every change to the studio's code, and deploys to the Azure
+# VM only when they pass.
 #
-# Signs in to Azure with OpenID Connect: the app registration created by
-# infra/setup-github-deploy.sh trusts only runs on this branch, so no Azure
-# password or key is stored in GitHub. Its IDs live in repository secrets
+# The deploy signs in to Azure with OpenID Connect: the app registration created
+# by infra/setup-github-deploy.sh trusts only runs on the deploy branch, so no
+# Azure password or key is stored in GitHub. Its IDs live in repository secrets
 # (AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID) so they stay out of
-# the public logs.
-name: Deploy to VM
+# the public logs. Pull requests run the tests only.
+name: Test and deploy
 
 on:
   push:
     branches: [claude/optimistic-goodall-s1t0yz]
-    paths:
+    paths: &code
       - "app/**"
       - "previs/**"
+      - "tests/**"
       - "requirements.txt"
+      - "requirements-dev.txt"
+      - "pytest.ini"
       - "infra/deploy-vm.sh"
       - ".github/workflows/deploy.yml"
+  pull_request:
+    paths: *code
   workflow_dispatch:
 
 permissions:
-  id-token: write
   contents: read
 
-concurrency:
-  group: deploy-vm
-  cancel-in-progress: false
-
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"  # the version the VM runs
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
   deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: deploy-vm
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
     env:
       CONFIGURED: ${{ secrets.AZURE_CLIENT_ID != '' }}
     steps:
@@ -50,4 +77,11 @@ jobs:
 
       - name: Push code to the VM
         if: env.CONFIGURED == 'true'
-        run: ./infra/deploy-vm.sh --update
+        run: |
+          status=0
+          ./infra/deploy-vm.sh --update || status=$?
+          if [ "$status" -eq 3 ]; then
+            echo "::warning::The VM is stopped, so this commit was not deployed. Start the VM, then re-run this job."
+            exit 0
+          fi
+          exit "$status"

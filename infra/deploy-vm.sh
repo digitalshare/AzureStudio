@@ -175,7 +175,7 @@ POWER="$(az vm get-instance-view -g "$RESOURCE_GROUP" -n "$VM_NAME" \
 if [ "$POWER" != "VM running" ]; then
   echo "The VM is not running (state: ${POWER:-unknown}), so there is nothing to deploy to."
   echo "Start it, then deploy again:  az vm start -g $RESOURCE_GROUP -n $VM_NAME"
-  exit 1
+  exit 3  # distinct code: the CI workflow reports a stopped VM as a warning, not a failure
 fi
 echo "Installing the studio on the VM (10-15 minutes when Blender is installed for the first time)"
 OUTPUT="$(az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
