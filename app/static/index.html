@@ -95,6 +95,14 @@
         <button type="button" id="seq-delete" class="quiet">Delete</button>
       </div>
     </div>
+    <div id="draft-box">
+      <label for="draft-idea">Idea</label>
+      <div class="inline">
+        <input id="draft-idea" maxlength="1000" placeholder="A fox crossing a frozen lake at dawn, from far away to close up">
+        <button type="button" id="draft-go">Draft shot list</button>
+      </div>
+      <p class="muted small" id="draft-note">A language model writes the set and shots; check them with "Check framing" before you finish.</p>
+    </div>
     <div>
       <label for="seq-spec">Shot list (set, light and camera per shot)</label>
       <textarea id="seq-spec" class="code" rows="16" spellcheck="false"></textarea>

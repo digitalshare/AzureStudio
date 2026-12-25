@@ -82,6 +82,21 @@ def build_item(i, it):
         mat = material(f"{kind}_{i}", color)
         if kind == "sea":
             add(bpy.ops.mesh.primitive_plane_add, material(f"sea_{i}", color, roughness=0.25), size=it["size"], location=(0, 0, 0))
+        elif kind == "ground":
+            add(bpy.ops.mesh.primitive_plane_add, mat, size=it["size"], location=(0, 0, 0))
+        elif kind == "box":
+            x, y, z = it["at"]
+            sx, sy, sz = it["size"]
+            obj = add(bpy.ops.mesh.primitive_cube_add, mat, size=1, location=(x, y, z + sz / 2))
+            obj.scale = (sx, sy, sz)
+        elif kind == "cylinder":
+            x, y, z = it["at"]
+            add(bpy.ops.mesh.primitive_cylinder_add, mat, vertices=24, radius=it["radius"], depth=it["height"], location=(x, y, z + it["height"] / 2))
+        elif kind == "tree":
+            x, y, z = it["at"]
+            h = it["height"]
+            add(bpy.ops.mesh.primitive_cylinder_add, material(f"trunk_{i}", [0.18, 0.11, 0.06]), vertices=8, radius=h * 0.04, depth=h * 0.35, location=(x, y, z + h * 0.175))
+            add(bpy.ops.mesh.primitive_cone_add, mat, vertices=10, radius1=h * 0.28, radius2=0, depth=h * 0.75, location=(x, y, z + h * 0.625))
         elif kind == "cliff":
             x, y, z = it["at"]
             sx, sy, sz = it["size"]

@@ -128,6 +128,7 @@ function drawSequence() {
     button.disabled = running || !possible;
   }
   $("seq-delete").disabled = !s || running;
+  if ($("draft-go").textContent === "Draft shot list") $("draft-go").disabled = running;
   $("seq-spec").readOnly = running;
   const shots = s ? s.spec.shots.length : 0;
   $("seq-cost").textContent = caps.finish
@@ -196,8 +197,39 @@ async function pollSequences() {
   else if (typeof loadConfig === "function") loadConfig(); // refresh the daily usage counter
 }
 
+async function draftShotList() {
+  const idea = $("draft-idea").value.trim();
+  if (idea.length < 3) return seqError("Describe the idea in a few words first.");
+  const text = $("seq-spec").value;
+  if (text !== seq.savedText && !confirm("Replace your unsaved changes to the shot list?")) return;
+  const button = $("draft-go");
+  seqError("");
+  button.disabled = true;
+  button.textContent = "Drafting…";
+  try {
+    const spec = await api("/api/draft", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idea }),
+    });
+    // A draft becomes a new, unsaved sequence; it is saved when a step first runs.
+    seq.current = null;
+    seq.savedText = "";
+    $("seq-spec").value = editable(spec);
+    seq.drawn = "";
+    fillSelect();
+    drawSequence();
+  } catch (err) {
+    seqError(err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Draft shot list";
+  }
+}
+
 async function startSequences() {
   seq.caps = await api("/api/previs");
+  $("draft-box").hidden = !seq.caps.draft;
   seq.list = await api("/api/sequences");
   openSequence(seq.list[0]?.id || null);
   if (seq.list.some((s) => s.status === "running")) pollSequences();
@@ -205,6 +237,10 @@ async function startSequences() {
 
 $("seq-select").addEventListener("change", (e) => openSequence(e.target.value || null));
 $("seq-new").addEventListener("click", () => openSequence(null));
+$("draft-go").addEventListener("click", draftShotList);
+$("draft-idea").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); draftShotList(); }
+});
 $("seq-delete").addEventListener("click", async () => {
   const s = seqCurrent();
   if (!s || !confirm(`Delete "${s.title}" and its renders?`)) return;

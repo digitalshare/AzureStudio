@@ -1,0 +1,16 @@
+{"title": "Lighthouse at dusk", "base": "sea", "time_of_day": "dusk",
+ "set": [
+  {"id": "cliff", "type": "cliff", "label": "flat-topped rocky sea cliff", "at": [0, 0], "size": [46, 34, 16]},
+  {"id": "lighthouse", "type": "tower", "label": "slim white lighthouse with a glowing amber lantern", "on": "cliff", "offset": [4, 2], "radius": 2.2, "height": 15},
+  {"id": "cottage", "type": "house", "label": "small white cottage with a red roof", "on": "cliff", "offset": [-5, 4], "size": [7, 4.5, 3.2]},
+  {"id": "rock1", "type": "rock", "label": "dark wet boulder in the water", "at": [26, -22], "size": 5},
+  {"id": "rock2", "type": "rock", "label": "dark wet boulder in the water", "at": [16, -30], "size": 3.5}
+ ],
+ "shots": [
+  {"name": "Wide establishing", "seconds": 4, "subject": "cliff", "size": "wide", "angle": "high", "camera_from": "south-east", "move": "crane-up",
+   "prompt": "Wide aerial establishing shot of a white lighthouse on a rocky sea cliff at dusk, keeper's cottage beside it, waves crashing below, orange horizon"},
+  {"name": "Push in on the lantern", "seconds": 3, "subject": "lighthouse", "size": "medium", "angle": "eye", "camera_from": "south-east", "move": "push-in",
+   "prompt": "Medium shot of a white lighthouse tower at dusk, glowing amber lantern room, red-roofed cottage beside it, soft orange sky"},
+  {"name": "Low from the rocks", "seconds": 4, "subject": "cliff", "size": "wide", "angle": "low", "camera_from": "south", "move": "truck-right",
+   "prompt": "Low angle from wet black rocks at the waterline looking up at a towering sea cliff with a white lighthouse on top at dusk, sea spray"}
+ ]}

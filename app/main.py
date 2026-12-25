@@ -16,8 +16,10 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, load_settings
 from .providers import ClipRequest, Provider, build_providers
+from .providers.base import ProviderError
 from .sequences import Sequences, Spec
 from .studio import Studio, StudioError
+from .writer import Writer
 
 STATIC = Path(__file__).parent / "static"
 VERSION_FILE = Path(__file__).parent.parent / "VERSION"  # written by infra/deploy-vm.sh
@@ -25,6 +27,7 @@ COOKIE = "studio_session"
 SESSION_SECONDS = 30 * 24 * 3600
 OPEN_PATHS = {"/api/login", "/api/logout", "/api/session"}
 MAX_FAILED_LOGINS_PER_MINUTE = 5
+MAX_DRAFTS_PER_DAY = 100
 
 
 class Login(BaseModel):
@@ -43,9 +46,16 @@ class RunStage(BaseModel):
     stage: Literal["stills", "animatic", "final"]
 
 
-def create_app(settings: Settings | None = None, providers: dict[str, Provider] | None = None) -> FastAPI:
+class Idea(BaseModel):
+    idea: str = Field(min_length=3, max_length=1000)
+
+
+def create_app(settings: Settings | None = None, providers: dict[str, Provider] | None = None,
+               writer: Writer | None = None) -> FastAPI:
     settings = settings or load_settings()
     providers = providers or build_providers(settings)
+    writer = writer or Writer(settings)
+    drafts = {"day": "", "count": 0}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -156,7 +166,23 @@ def create_app(settings: Settings | None = None, providers: dict[str, Provider] 
 
     @app.get("/api/previs")
     def previs_capabilities():
-        return sequences().capabilities()
+        return {**sequences().capabilities(), "draft": writer.available()}
+
+    @app.post("/api/draft")
+    async def draft_shot_list(body: Idea):
+        """A shot list drafted from an idea. Nothing is saved: the editor shows it for review."""
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        if drafts["day"] != today:
+            drafts.update(day=today, count=0)
+        if drafts["count"] >= MAX_DRAFTS_PER_DAY:
+            raise HTTPException(429, f"Daily limit of {MAX_DRAFTS_PER_DAY} drafts reached.")
+        drafts["count"] += 1
+        try:
+            return await writer.draft(body.idea.strip())
+        except StudioError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except ProviderError as exc:
+            raise HTTPException(502, str(exc)) from exc
 
     @app.get("/api/sequences")
     def list_sequences():

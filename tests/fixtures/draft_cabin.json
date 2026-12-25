@@ -1,0 +1,17 @@
+{"title": "Cabin in the pines", "base": "ground", "base_color": [0.12, 0.16, 0.1], "time_of_day": "night",
+ "set": [
+  {"id": "cabin", "type": "house", "label": "small log cabin with warm lit windows", "at": [0, 0], "size": [8, 6, 3.5], "color": [0.35, 0.22, 0.12]},
+  {"id": "pine1", "type": "tree", "label": "tall dark pine tree", "at": [-9, 4], "height": 14},
+  {"id": "pine2", "type": "tree", "label": "tall dark pine tree", "at": [8, 6], "height": 16},
+  {"id": "pine3", "type": "tree", "label": "tall dark pine tree", "at": [-4, 12], "height": 18},
+  {"id": "pine4", "type": "tree", "label": "tall dark pine tree", "at": [12, -6], "height": 12},
+  {"id": "traveller", "type": "figure", "label": "lone traveller in a red coat", "at": [2, -9], "height": 1.8}
+ ],
+ "shots": [
+  {"name": "Forest wide", "seconds": 4, "subject": "cabin", "size": "extreme-wide", "angle": "aerial", "camera_from": "south-west", "move": "push-in",
+   "prompt": "Aerial night shot of a small log cabin in a clearing surrounded by tall pine trees, warm light glowing from its windows, moonlit mist"},
+  {"name": "Traveller arrives", "seconds": 3, "subject": "traveller", "size": "medium", "angle": "eye", "camera_from": "south", "move": "static",
+   "prompt": "A lone traveller in a red coat seen from behind, walking toward a lit log cabin among dark pines at night"},
+  {"name": "Cabin close", "seconds": 4, "subject": "cabin", "size": "medium", "angle": "low", "camera_from": "south", "move": "crane-up",
+   "prompt": "Low angle of a log cabin at night, warm golden light spilling from the windows onto the snowless forest floor, pines towering behind"}
+ ]}

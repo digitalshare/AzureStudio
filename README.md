@@ -153,8 +153,29 @@ paid for, then uses that staging to guide the final frames:
 3. **Finish with FLUX** generates one guided key frame per shot (one Azure image
    each, counted against `DAILY_CLIP_LIMIT`), animates it and cuts the final video.
 
-The shot list is edited as JSON: a set built from simple shapes (sea, cliff,
-tower, house, rock, figure), a sun and sky, and one camera move per shot. The
+The shot list is edited as JSON: a set built from simple shapes (sea, ground,
+cliff, box, tower, cylinder, house, tree, rock, figure), a sun and sky, and one
+camera move per shot.
+
+### Draft shot list: from an idea to a shot list
+
+Type an idea ("a fox crossing a frozen lake at dawn") and **Draft shot list**
+fills in the editor. A chat model writes the draft in film terms: set pieces
+roughly placed (or standing *on* a cliff or box), and shots described by
+subject, shot size, angle, the compass side the camera stands on, and a camera
+move. `app/draft.py` then works out every position, lens and camera path, keeps
+cameras out of solid pieces, and the result is checked before you see it.
+Nothing is saved or rendered until you press a step, so check it with
+**Check framing** first.
+
+Drafting needs a chat model on the same Azure resource. Deploy one with:
+
+    ./infra/add-chat-model.sh
+
+It tries `gpt-5.4-mini`, then `gpt-5-mini`, `gpt-4.1-mini` and `gpt-4o-mini`,
+writes `AZURE_CHAT_DEPLOYMENT` to `.env`, and, if the VM is running, switches
+the feature on there too. A draft costs a fraction of a cent; the studio allows
+100 a day. Without a chat model the idea box is hidden. The
 server fixes the previs at 480x270, 8 fps, at most 8 shots of 6 seconds.
 
 The server needs Blender's Python module. `infra/deploy-vm.sh` installs it on

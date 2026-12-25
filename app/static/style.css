@@ -138,7 +138,7 @@ main[hidden], #app[hidden] { display: none; }
 #tabs span { padding: 5px 16px; }
 .small { font-size: 12.5px; }
 .inline { display: flex; gap: 8px; }
-.inline select { flex: 1; min-width: 0; }
+.inline select, .inline input { flex: 1; min-width: 0; }
 select {
   font: inherit; padding: 6px 10px; background: var(--bg); color: var(--text);
   border: 1px solid var(--line); border-radius: 8px;
@@ -171,3 +171,9 @@ figcaption { padding: 10px 14px; display: flex; justify-content: space-between; 
 .shot-frames .tag { position: absolute; left: 8px; top: 8px; font-size: 11.5px; background: rgba(0,0,0,.6); padding: 2px 7px; border-radius: 5px; }
 .shot-frames .pending { color: var(--muted); font-size: 13px; }
 .shot .prompt { padding: 10px 14px; font-size: 13px; color: var(--muted); display: block; -webkit-line-clamp: unset; }
+#draft-idea {
+  font: inherit; padding: 6px 10px; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px;
+}
+#draft-idea::placeholder { color: #6a7180; }
+#draft-idea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

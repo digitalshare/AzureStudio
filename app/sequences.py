@@ -41,10 +41,12 @@ Coord = float
 Vec3 = tuple[float, float, float]
 Color = tuple[float, float, float]
 REQUIRED = {
-    "sea": ("size",), "cliff": ("at", "size"), "rock": ("at", "size"),
-    "tower": ("at", "radius", "height"), "house": ("at", "size"), "figure": ("at", "height"),
+    "sea": ("size",), "ground": ("size",), "cliff": ("at", "size"), "box": ("at", "size"),
+    "rock": ("at", "size"), "tower": ("at", "radius", "height"), "cylinder": ("at", "radius", "height"),
+    "house": ("at", "size"), "tree": ("at", "height"), "figure": ("at", "height"),
 }
-VECTOR_SIZE = {"cliff", "house"}
+SET_TYPES = tuple(REQUIRED)
+VECTOR_SIZE = {"cliff", "box", "house"}
 
 
 def _bounded(values, low, high, what):
@@ -69,7 +71,7 @@ class Light(BaseModel):
 
 class SetItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    type: Literal["sea", "cliff", "rock", "tower", "house", "figure"]
+    type: Literal["sea", "ground", "cliff", "box", "rock", "tower", "cylinder", "house", "tree", "figure"]
     label: Optional[str] = Field(default=None, max_length=80)
     at: Optional[Vec3] = None
     size: Optional[float | Vec3] = None
